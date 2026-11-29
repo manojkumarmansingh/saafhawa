@@ -1,0 +1,532 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>SaafHawa: your family's smog plan for today</title>
+<meta name="description" content="Live air quality for your area, turned into a plan for today: what to do, when, and why. Built for families in smog-hit Indian cities.">
+<meta name="theme-color" content="#0b6b53">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%230b6b53'/%3E%3Ctext x='16' y='23' font-family='system-ui' font-size='17' font-weight='700' fill='white' text-anchor='middle'%3ES%3C/text%3E%3C/svg%3E">
+<style>
+  :root{
+    --ink:#0f1a17; --soft:#52635d; --line:#dfe8e4; --bg:#f6faf8; --card:#fff;
+    --brand:#0b6b53; --brand-soft:#e8f5ef; --warn:#8a5b00; --danger:#a3281f;
+    --good:#137a4e; --moderate:#9a7b00; --usg:#b45309; --unhealthy:#b02a1c; --very:#7a1b4d; --hazard:#5b1230;
+    --radius:14px;
+  }
+  *{box-sizing:border-box;margin:0;padding:0}
+  body{font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,"Helvetica Neue",Arial,sans-serif;
+    background:var(--bg);color:var(--ink);line-height:1.6;font-size:16.5px;-webkit-text-size-adjust:100%}
+  .wrap{max-width:920px;margin:0 auto;padding:0 18px}
+  header{background:var(--card);border-bottom:1px solid var(--line);position:sticky;top:0;z-index:20}
+  .bar{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:12px 0}
+  .logo{display:flex;align-items:center;gap:9px;font-weight:800;letter-spacing:-.02em;font-size:17px}
+  .mark{width:30px;height:30px;border-radius:8px;background:var(--brand);color:#fff;display:grid;place-items:center;font-size:15px;font-weight:800}
+  .hint{font-size:12.5px;color:var(--soft);display:none}
+  @media(min-width:640px){ .hint{display:block} }
+  main{padding:20px 0 60px}
+  h1{font-size:27px;line-height:1.2;letter-spacing:-.02em}
+  h2{font-size:19px;letter-spacing:-.01em;margin-bottom:4px}
+  p{color:var(--soft)}
+  .card{background:var(--card);border:1px solid var(--line);border-radius:var(--radius);padding:18px;margin-top:16px}
+  .row{display:flex;gap:10px;flex-wrap:wrap;align-items:flex-end}
+  label{display:block;font-size:13px;font-weight:700;color:var(--soft);margin-bottom:5px}
+  input,select,textarea{width:100%;padding:12px 13px;border:1.5px solid var(--line);border-radius:10px;
+    font:inherit;background:#fff;color:var(--ink)}
+  input:focus,select:focus,textarea:focus,button:focus-visible{outline:3px solid #9ad6c1;outline-offset:1px;border-color:var(--brand)}
+  button{font:inherit;font-weight:700;padding:12px 16px;border-radius:10px;border:1.5px solid transparent;
+    background:var(--brand);color:#fff;cursor:pointer}
+  button.ghost{background:#fff;color:var(--ink);border-color:var(--line)}
+  button.ghost:hover{border-color:var(--brand)}
+  button:disabled{opacity:.55;cursor:not-allowed}
+  .grow{flex:1 1 190px}
+  .chips{display:flex;gap:8px;flex-wrap:wrap;margin-top:6px}
+  .chip{border:1.5px solid var(--line);background:#fff;color:var(--ink);border-radius:999px;
+    padding:8px 13px;font-size:14px;font-weight:600;cursor:pointer}
+  .chip[aria-pressed="true"]{background:var(--brand-soft);border-color:var(--brand);color:#07483a}
+  .aqi-head{display:flex;gap:18px;align-items:center;flex-wrap:wrap}
+  .aqi-value{font-size:46px;font-weight:800;line-height:1;letter-spacing:-.03em}
+  .badge{display:inline-block;font-size:12.5px;font-weight:800;letter-spacing:.04em;text-transform:uppercase;
+    padding:5px 10px;border-radius:999px;color:#fff;background:var(--soft)}
+  .b-good{background:var(--good)} .b-moderate{background:var(--moderate)} .b-usg{background:var(--usg)}
+  .b-unhealthy{background:var(--unhealthy)} .b-very{background:var(--very)} .b-hazard{background:var(--hazard)}
+  .src{font-size:12.5px;color:var(--soft);margin-top:8px}
+  table{width:100%;border-collapse:collapse;margin-top:10px;font-size:14.5px}
+  th,td{text-align:left;padding:8px 10px;border-bottom:1px solid var(--line)}
+  th{font-size:12px;text-transform:uppercase;letter-spacing:.05em;color:var(--soft)}
+  .plan{list-style:none;display:grid;gap:10px;margin-top:10px}
+  .plan li{border:1px solid var(--line);border-radius:12px;padding:14px}
+  .plan h3{font-size:15.5px;margin-bottom:4px}
+  .plan .why{font-size:14.5px;color:var(--soft)}
+  .meta{display:flex;gap:8px;flex-wrap:wrap;margin-top:8px}
+  .tag{font-size:12px;font-weight:700;background:#f0f5f3;color:#3c534b;border-radius:999px;padding:3px 9px}
+  .window{display:flex;gap:10px;flex-wrap:wrap;margin-top:10px}
+  .window div{flex:1 1 200px;border:1px solid var(--line);border-radius:12px;padding:12px}
+  .window b{display:block;font-size:15px}
+  .disclaimer{background:#fff8e6;border:1px solid #f0dfae;border-radius:12px;padding:12px 14px;
+    font-size:13.5px;color:#5c4708;margin-top:16px}
+  .err{background:#fdecea;border:1px solid #f5c6c1;color:#7a1d16;border-radius:10px;padding:10px 12px;
+    font-size:14px;margin-top:10px}
+  .ai-out{white-space:pre-wrap;font-size:15.5px;margin-top:12px}
+  .tabs{display:flex;gap:8px;margin-top:10px;flex-wrap:wrap}
+  footer{border-top:1px solid var(--line);padding:22px 0 40px;color:var(--soft);font-size:13.5px;background:#fff}
+  footer a{color:var(--brand)}
+  .sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}
+  @media(min-width:760px){ h1{font-size:34px} .card{padding:22px} }
+</style>
+</head>
+<body>
+<header>
+  <div class="wrap bar">
+    <div class="logo"><span class="mark">S</span> SaafHawa</div>
+    <div class="hint">Live air quality, turned into a plan</div>
+  </div>
+</header>
+
+<main class="wrap">
+  <h1>What should my family do about the air today?</h1>
+  <p style="margin-top:6px">Enter your city. You get today's air, the two-hour windows that are cleaner, and a plan written for the people in your house.</p>
+
+  <section class="card" aria-labelledby="loc-h">
+    <h2 id="loc-h">1. Where are you</h2>
+    <div class="row" style="margin-top:10px">
+      <div class="grow">
+        <label for="city">City or area</label>
+        <input id="city" type="search" placeholder="e.g. Delhi, Ludhiana, Mumbai" autocomplete="off">
+      </div>
+      <button id="searchBtn">Check the air</button>
+      <button id="geoBtn" class="ghost">Use my location</button>
+    </div>
+    <p class="src" id="locNote">Nothing loaded yet.</p>
+  </section>
+
+  <section class="card" aria-labelledby="aq-h">
+    <h2 id="aq-h">2. Right now</h2>
+    <div id="aqBox" aria-live="polite">
+      <p style="margin-top:8px">Search a city to load live readings.</p>
+    </div>
+  </section>
+
+  <section class="card" aria-labelledby="who-h">
+    <h2 id="who-h">3. Who is at home</h2>
+    <p>Pick everyone who applies. The plan changes for each.</p>
+    <div class="chips" id="profiles" role="group" aria-label="Household members">
+      <button class="chip" data-p="child" aria-pressed="false">Children under 5</button>
+      <button class="chip" data-p="school" aria-pressed="false">School-age children</button>
+      <button class="chip" data-p="elderly" aria-pressed="false">Elderly</button>
+      <button class="chip" data-p="pregnant" aria-pressed="false">Pregnant</button>
+      <button class="chip" data-p="asthma" aria-pressed="false">Asthma or heart condition</button>
+      <button class="chip" data-p="outdoor" aria-pressed="false">Works outdoors</button>
+    </div>
+  </section>
+
+  <section class="card" aria-labelledby="plan-h">
+    <h2 id="plan-h">4. Your plan for today</h2>
+    <p>Each action says what to do, when, and why.</p>
+    <div id="planBox" aria-live="polite"><p style="margin-top:8px">Load the air first.</p></div>
+  </section>
+
+  <section class="card" aria-labelledby="indoor-h">
+    <h2 id="indoor-h">5. Indoor air, at your budget</h2>
+    <div class="tabs" role="tablist" aria-label="Budget">
+      <button class="chip" data-budget="free" aria-pressed="true">Free</button>
+      <button class="chip" data-budget="low" aria-pressed="false">Under 2,000 rupees</button>
+      <button class="chip" data-budget="premium" aria-pressed="false">If you can spend more</button>
+    </div>
+    <ul class="plan" id="indoorBox"></ul>
+  </section>
+
+  <section class="card" aria-labelledby="swap-h">
+    <h2 id="swap-h">6. One swap that helps, with the maths shown</h2>
+    <div class="row" style="margin-top:10px">
+      <div class="grow">
+        <label for="km">One way distance to work, in km</label>
+        <input id="km" type="number" min="0" max="200" step="0.5" value="8">
+      </div>
+      <div class="grow">
+        <label for="days">Days a week you travel</label>
+        <input id="days" type="number" min="1" max="7" step="1" value="5">
+      </div>
+      <div class="grow">
+        <label for="swap">Swap your solo car trip for</label>
+        <select id="swap">
+          <option value="bus">City bus</option>
+          <option value="metro">Metro</option>
+          <option value="cycle">Cycling or walking</option>
+        </select>
+      </div>
+    </div>
+    <div id="swapOut" aria-live="polite" style="margin-top:12px"></div>
+  </section>
+
+  <section class="card" aria-labelledby="ai-h">
+    <h2 id="ai-h">7. Ask about today</h2>
+    <p>Optional. Add your own Gemini API key and the assistant answers using your live numbers. Without a key, the plan above still works.</p>
+    <div class="row" style="margin-top:10px">
+      <div class="grow">
+        <label for="apiKey">Gemini API key (kept in this tab only)</label>
+        <input id="apiKey" type="password" placeholder="Paste key, or leave blank" autocomplete="off">
+      </div>
+      <div class="grow">
+        <label for="model">Model</label>
+        <input id="model" type="text" value="gemini-2.0-flash">
+      </div>
+    </div>
+    <div style="margin-top:10px">
+      <label for="q">Your question</label>
+      <textarea id="q" rows="2" placeholder="Should my 4 year old go to the park after school today?"></textarea>
+    </div>
+    <button id="askBtn" style="margin-top:10px">Ask</button>
+    <div id="aiOut" class="ai-out" aria-live="polite"></div>
+  </section>
+
+  <div class="disclaimer">
+    <strong>Not medical advice.</strong> This is general guidance built from public air quality data. If someone has trouble breathing, chest pain or dizziness, get medical help and follow their doctor's advice over anything written here.
+  </div>
+</main>
+
+<footer>
+  <div class="wrap">
+    <p>Air data: Open-Meteo air quality API, which reports model and station based values. Always check the source and timestamp shown above the plan.</p>
+    <p style="margin-top:8px">Built for Hack2Skill PromptWars Challenge 6, Urban Air Quality Assistant. Emission factors used in the calculator are estimates, and the formula is shown with the result.</p>
+  </div>
+</footer>
+
+<script>
+(function(){
+  "use strict";
+
+  var state = {
+    lat:null, lon:null, place:"", aqi:null, hourly:null,
+    profiles:{}, budget:"free", source:"", fetchedAt:""
+  };
+
+  var $ = function(id){ return document.getElementById(id); };
+  var esc = function(s){
+    return String(s).replace(/[&<>"']/g, function(c){
+      return {"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c];
+    });
+  };
+
+  /* ---------- AQI bands (US EPA style, matching the us_aqi field) ---------- */
+  function band(aqi){
+    if (aqi == null) return {key:"unknown", label:"No data", cls:"", advice:"No reading available."};
+    if (aqi <= 50)  return {key:"good",      label:"Good",              cls:"b-good",      advice:"Air is clean today."};
+    if (aqi <= 100) return {key:"moderate",  label:"Moderate",          cls:"b-moderate",  advice:"Fine for most people. Sensitive groups should watch it."};
+    if (aqi <= 150) return {key:"usg",       label:"Unhealthy for sensitive groups", cls:"b-usg", advice:"Children, elderly and anyone with asthma should cut outdoor effort."};
+    if (aqi <= 200) return {key:"unhealthy", label:"Unhealthy",         cls:"b-unhealthy", advice:"Everyone should cut outdoor exertion. Protect the vulnerable first."};
+    if (aqi <= 300) return {key:"very",      label:"Very unhealthy",    cls:"b-very",      advice:"Stay indoors where you can. No outdoor exercise."};
+    return             {key:"hazard",        label:"Hazardous",         cls:"b-hazard",    advice:"Treat this as an emergency. Keep everyone indoors."};
+  }
+
+  /* ---------- network ---------- */
+  function geocode(name){
+    var url = "https://geocoding-api.open-meteo.com/v1/search?count=1&language=en&format=json&name=" + encodeURIComponent(name);
+    return fetch(url).then(function(r){ return r.json(); }).then(function(j){
+      if (!j.results || !j.results.length) throw new Error("I could not find that place. Try a city name like Delhi or Ludhiana.");
+      var r = j.results[0];
+      return {lat:r.latitude, lon:r.longitude, place:[r.name, r.admin1, r.country].filter(Boolean).join(", ")};
+    });
+  }
+
+  function fetchAir(lat, lon){
+    var url = "https://air-quality-api.open-meteo.com/v1/air-quality?latitude=" + lat + "&longitude=" + lon +
+      "&current=us_aqi,pm2_5,pm10,carbon_monoxide,nitrogen_dioxide,sulphur_dioxide,ozone" +
+      "&hourly=pm2_5,us_aqi&forecast_days=2&timezone=auto";
+    return fetch(url).then(function(r){
+      if (!r.ok) throw new Error("Air quality service returned " + r.status + ". Try again in a minute.");
+      return r.json();
+    });
+  }
+
+  /* ---------- rendering ---------- */
+  function renderAir(){
+    var c = state.aqi && state.aqi.current;
+    var box = $("aqBox");
+    if (!c){ box.innerHTML = "<p>No reading for this place yet.</p>"; return; }
+    var aqi = (c.us_aqi == null) ? null : Math.round(c.us_aqi);
+    var b = band(aqi);
+    var rows = [
+      ["PM2.5", c.pm2_5, "ug/m3"],
+      ["PM10", c.pm10, "ug/m3"],
+      ["Nitrogen dioxide", c.nitrogen_dioxide, "ug/m3"],
+      ["Ozone", c.ozone, "ug/m3"],
+      ["Sulphur dioxide", c.sulphur_dioxide, "ug/m3"],
+      ["Carbon monoxide", c.carbon_monoxide, "ug/m3"]
+    ].filter(function(r){ return r[1] != null; });
+
+    var html = '<div class="aqi-head">' +
+      '<div><div class="aqi-value">' + (aqi == null ? "n/a" : aqi) + '</div>' +
+      '<div class="src">US AQI</div></div>' +
+      '<div><span class="badge ' + b.cls + '">' + esc(b.label) + '</span>' +
+      '<p style="margin-top:8px;max-width:38ch">' + esc(b.advice) + '</p></div></div>';
+
+    if (rows.length){
+      html += '<table><caption class="sr">Pollutant readings</caption><thead><tr><th scope="col">Pollutant</th><th scope="col">Value</th></tr></thead><tbody>';
+      rows.forEach(function(r){
+        html += '<tr><td>' + esc(r[0]) + '</td><td>' + (Math.round(r[1]*10)/10) + ' ' + r[2] + '</td></tr>';
+      });
+      html += '</tbody></table>';
+    }
+    html += '<p class="src">Place: ' + esc(state.place) + '. Data time: ' + esc(c.time || "unknown") +
+            '. Source: Open-Meteo air quality API, model based. Fetched at ' + esc(state.fetchedAt) + '.</p>';
+    box.innerHTML = html;
+  }
+
+  function cleanerWindows(){
+    var h = state.hourly;
+    if (!h || !h.time || !h.pm2_5) return null;
+    var pts = [];
+    for (var i=0;i<h.time.length-1;i++){
+      if (h.pm2_5[i] == null || h.pm2_5[i+1] == null) continue;
+      pts.push({t:h.time[i], v:(h.pm2_5[i]+h.pm2_5[i+1])/2, next:h.time[i+1]});
+    }
+    if (pts.length < 4) return null;
+    var sorted = pts.slice().sort(function(a,b){ return a.v-b.v; });
+    var best = sorted[0], worst = sorted[sorted.length-1];
+    function hh(iso){ return iso.slice(11,16); }
+    return {
+      best: hh(best.t) + " to " + hh(best.next), bestV: Math.round(best.v*10)/10,
+      worst: hh(worst.t) + " to " + hh(worst.next), worstV: Math.round(worst.v*10)/10
+    };
+  }
+
+  /* ---------- plan ---------- */
+  function buildPlan(aqi){
+    var k = band(aqi).key;
+    var p = state.profiles;
+    var plan = [];
+    var win = cleanerWindows();
+
+    if (win){
+      plan.push({title:"Open the windows in the " + win.best + " window",
+        why:"PM2.5 is lowest then, about " + win.bestV + " against a high of " + win.worstV + " at " + win.worst + ". Ventilating in the cleaner two hours brings in less smoke.",
+        when:"Between " + win.best, cost:"Free"});
+      plan.push({title:"Keep windows shut around " + win.worst,
+        why:"That is the dirtiest two hours in the next day. This is why morning is not automatically the cleanest time, it depends on your own readings.",
+        when:"Around " + win.worst, cost:"Free"});
+    }
+
+    if (k === "good"){
+      plan.push({title:"A normal day outdoors", why:"Air is in the good band. Usual outdoor time is fine for everyone in the house.", when:"Anytime", cost:"Free"});
+    } else if (k === "moderate"){
+      plan.push({title:"Move the long outdoor play to the cleaner window", why:"Moderate air is fine for most, but the dose adds up over hours, and the cleaner window is free to use.", when:win ? win.best : "Late afternoon", cost:"Free"});
+    } else if (k === "usg"){
+      plan.push({title:"School run by car or bus, not walking", why:"At this level a child walking 30 minutes breathes noticeably more PM2.5 than a 10 minute ride.", when:"Morning and evening", cost:"Low"});
+      plan.push({title:"Shut windows facing the road", why:"Roadside rooms take in the most traffic dust. Closing one side and ventilating the other is the cheapest filter there is.", when:"Through the day", cost:"Free"});
+    } else if (k === "unhealthy"){
+      plan.push({title:"No outdoor exercise for anyone", why:"At unhealthy levels, breathing hard outdoors pulls far more particles deep into the lungs than breathing at rest.", when:"All day", cost:"Free"});
+      plan.push({title:"Run a purifier, or make a box fan filter, in the room you sleep in", why:"Cleaning one small room is cheaper and more effective than trying to clean the whole house.", when:"Evening onwards", cost:"Low to medium"});
+    } else {
+      plan.push({title:"Stay in, seal the gaps", why:"At very unhealthy and above, outdoor air is the main source indoors. Door gaps, exhaust fans and open windows undo any filtering.", when:"All day", cost:"Free"});
+      plan.push({title:"Set up one clean room for the whole family", why:"One sealed room with filtration gives everyone a safe place to sleep, which matters most at these levels.", when:"Tonight", cost:"Low to medium"});
+    }
+
+    if (p.child || p.school){
+      plan.push({title:(p.child ? "Keep under-5s indoors" : "Move outdoor play indoors"),
+        why:"Children breathe more air per kilo of body weight and their lungs are still developing, so the same air gives them a bigger dose.",
+        when: k === "good" ? "No change needed" : "Today", cost:"Free"});
+    }
+    if (p.elderly){
+      plan.push({title:"Check on elderly family twice today",
+        why:"Older adults often feel breathless before they notice the cause, and they are more likely to have heart or lung conditions.",
+        when:"Morning and evening", cost:"Free"});
+    }
+    if (p.pregnant){
+      plan.push({title:"Keep the pregnant member of the house out of the kitchen smoke and traffic",
+        why:"Both add to the particle load at a time when the smallest exposure increase matters most.",
+        when:"Cooking times and commutes", cost:"Free"});
+    }
+    if (p.asthma){
+      plan.push({title:"Keep the reliever inhaler within reach and use the plan your doctor gave",
+        why:"Air like this is a known trigger. This page cannot replace the written action plan from a doctor.",
+        when:"Today", cost:"Free"});
+    }
+    if (p.outdoor){
+      plan.push({title:"If work is outdoors, take breaks in the cleaner window and wear a fitted N95",
+        why:"An N95 that seals cuts particle exposure sharply. A loose cloth mask does very little for PM2.5.",
+        when:win ? win.best : "Midday", cost:"Low"});
+    }
+
+    return plan;
+  }
+
+  function renderPlan(){
+    var box = $("planBox");
+    if (state.aqi == null){ box.innerHTML = "<p>Load the air first.</p>"; return; }
+    var aqi = state.aqi.current ? Math.round(state.aqi.current.us_aqi) : null;
+    var b = band(aqi);
+    var plan = buildPlan(aqi);
+    var html = '<p style="margin-bottom:6px"><strong>' + esc(b.label) + '</strong> today. ' + esc(b.advice) + '</p><ul class="plan">';
+    plan.forEach(function(item){
+      html += '<li><h3>' + esc(item.title) + '</h3><p class="why">' + esc(item.why) + '</p>' +
+        '<div class="meta"><span class="tag">When: ' + esc(item.when) + '</span><span class="tag">Cost: ' + esc(item.cost) + '</span></div></li>';
+    });
+    html += '</ul>';
+    box.innerHTML = html;
+  }
+
+  /* ---------- indoor ---------- */
+  var INDOOR = {
+    free: [
+      {t:"Close windows and doors on the road side", w:"Traffic dust and smoke come in fastest through the openings nearest the road. This costs nothing and works immediately."},
+      {t:"Switch the kitchen exhaust on before you cook", w:"Cooking smoke is often the largest indoor particle source in Indian homes, larger than the outdoor air on many days."},
+      {t:"Wet mop instead of dry sweeping", w:"Dry sweeping lifts settled dust back into the air you breathe. A damp cloth takes it out of the room."},
+      {t:"No incense, coils or candles today", w:"These add particles indoors at the exact time you are trying to keep the indoor count low."}
+    ],
+    low: [
+      {t:"Make a box fan filter", w:"A 20 inch fan with a MERV 13 furnace filter taped to the intake cleans a room cheaply. Change the filter when it turns grey. Never leave a DIY filter running unattended for days."},
+      {t:"Buy a PM2.5 meter", w:"Without a number you cannot tell whether anything worked. A basic meter shows whether the room is improving after you close a door."},
+      {t:"Fit door draft stoppers on the room you sleep in", w:"Sealing one room is far cheaper than sealing a house, and gives a real clean space at night."}
+    ],
+    premium: [
+      {t:"A purifier sized for the room, not the house", w:"Check the CADR figure against room size. One correctly sized unit in the bedroom beats a small one in the hall."},
+      {t:"Keep the purifier on low all night", w:"Particles build up overnight in a closed room. Continuous low speed is more effective than an hour on high."},
+      {t:"Seal gaps and use a filter on the bathroom exhaust", w:"Most leakage is through small openings you never look at."}
+    ]
+  };
+
+  function renderIndoor(){
+    var list = INDOOR[state.budget] || INDOOR.free;
+    var html = "";
+    list.forEach(function(i){
+      html += '<li><h3>' + esc(i.t) + '</h3><p class="why">' + esc(i.w) + '</p></li>';
+    });
+    $("indoorBox").innerHTML = html;
+  }
+
+  /* ---------- swap maths ---------- */
+  var FACTORS = { car:0.171, bus:0.051, metro:0.035, cycle:0.0 };
+
+  function renderSwap(){
+    var km = parseFloat($("km").value) || 0;
+    var days = parseFloat($("days").value) || 0;
+    var mode = $("swap").value;
+    var roundTrip = km * 2;
+    var perWeek = (FACTORS.car - FACTORS[mode]) * roundTrip * days;
+    var perMonth = perWeek * 4.33;
+    var perYear = perWeek * 52;
+    $("swapOut").innerHTML =
+      '<p><strong>' + (Math.round(perWeek*10)/10) + ' kg CO2e saved per week</strong>, about ' +
+      (Math.round(perMonth*10)/10) + ' kg a month and ' + Math.round(perYear) + ' kg a year.</p>' +
+      '<p class="src">Formula: (0.171 - ' + FACTORS[mode] + ') kg per km x ' + roundTrip + ' km round trip x ' + days +
+      ' days. Factors are approximate averages for a petrol car and public transport, so treat the result as an estimate, not a measurement.</p>' +
+      '<p class="src">This reduces your own exposure and your household footprint. It will not change the city AQI today, and no honest tool should promise that.</p>';
+  }
+
+  /* ---------- AI ---------- */
+  function askAI(){
+    var key = $("apiKey").value.trim();
+    var model = $("model").value.trim() || "gemini-2.0-flash";
+    var q = $("q").value.trim();
+    var out = $("aiOut");
+    if (!q){ out.innerHTML = '<div class="err">Type a question first.</div>'; return; }
+    if (!state.aqi || !state.aqi.current){
+      out.innerHTML = '<div class="err">Load a city first, so the answer can use your real numbers.</div>'; return;
+    }
+    var c = state.aqi.current;
+    var win = cleanerWindows();
+    var ctx = "Place: " + state.place + ". US AQI: " + Math.round(c.us_aqi) +
+      ". PM2.5: " + c.pm2_5 + " ug/m3. PM10: " + c.pm10 + " ug/m3." +
+      (win ? " Cleanest two hours: " + win.best + ". Dirtiest: " + win.worst + "." : "") +
+      " Household: " + (Object.keys(state.profiles).join(", ") || "no specific groups") + ".";
+
+    if (!key){
+      out.innerHTML = '<div class="err">No API key entered, so here is the plain version from the rules above: ' +
+        esc(band(Math.round(c.us_aqi)).advice) +
+        (win ? " Use the " + esc(win.best) + " window for ventilation and outdoor errands." : "") +
+        '</div>';
+      return;
+    }
+
+    out.innerHTML = '<p>Thinking...</p>';
+    var prompt = "You are an air quality assistant for families in India. Use only the data given. " +
+      "Be concrete, short, and say when you are unsure. Never give medical diagnoses. " +
+      "If the question needs a doctor, say so.\n\nData: " + ctx + "\n\nQuestion: " + q;
+
+    fetch("https://generativelanguage.googleapis.com/v1beta/models/" + encodeURIComponent(model) +
+      ":generateContent?key=" + encodeURIComponent(key), {
+      method:"POST",
+      headers:{"Content-Type":"application/json"},
+      body:JSON.stringify({contents:[{parts:[{text:prompt}]}], generationConfig:{temperature:0.4, maxOutputTokens:400}})
+    }).then(function(r){
+      return r.json().then(function(j){ return {ok:r.ok, status:r.status, body:j}; });
+    }).then(function(res){
+      if (!res.ok){
+        var msg = (res.body && res.body.error && res.body.error.message) || ("HTTP " + res.status);
+        throw new Error(msg);
+      }
+      var text = "";
+      try {
+        text = res.body.candidates[0].content.parts.map(function(p){ return p.text || ""; }).join("");
+      } catch(e){ text = ""; }
+      if (!text) throw new Error("The model returned an empty answer. Try a different model name.");
+      out.innerHTML = '<div class="ai-out">' + esc(text) + '</div>';
+    }).catch(function(err){
+      out.innerHTML = '<div class="err">The AI call failed: ' + esc(err.message) +
+        '. Check the key, and if the model name is rejected, change it in the model box.</div>';
+    });
+  }
+
+  /* ---------- wiring ---------- */
+  function load(lat, lon, place){
+    $("locNote").textContent = "Loading live air quality for " + place + "...";
+    fetchAir(lat, lon).then(function(j){
+      state.lat = lat; state.lon = lon; state.place = place;
+      state.aqi = j; state.hourly = j.hourly || null;
+      state.fetchedAt = new Date().toLocaleString();
+      $("locNote").textContent = "Showing " + place + ".";
+      renderAir(); renderPlan(); renderSwap();
+    }).catch(function(err){
+      $("locNote").textContent = "";
+      $("aqBox").innerHTML = '<div class="err">' + esc(err.message) + '</div>';
+    });
+  }
+
+  $("searchBtn").addEventListener("click", function(){
+    var v = $("city").value.trim();
+    if (!v){ $("locNote").textContent = "Type a city name first."; return; }
+    $("locNote").textContent = "Looking up " + v + "...";
+    geocode(v).then(function(r){ load(r.lat, r.lon, r.place); })
+      .catch(function(err){ $("locNote").textContent = ""; $("aqBox").innerHTML = '<div class="err">' + esc(err.message) + '</div>'; });
+  });
+
+  $("city").addEventListener("keydown", function(e){ if (e.key === "Enter") $("searchBtn").click(); });
+
+  $("geoBtn").addEventListener("click", function(){
+    if (!navigator.geolocation){ $("locNote").textContent = "This browser cannot share location."; return; }
+    $("locNote").textContent = "Getting your location...";
+    navigator.geolocation.getCurrentPosition(function(pos){
+      load(pos.coords.latitude, pos.coords.longitude, "your current location");
+    }, function(){
+      $("locNote").textContent = "Location was blocked. Type a city name instead.";
+    }, {timeout:8000});
+  });
+
+  Array.prototype.forEach.call(document.querySelectorAll("#profiles .chip"), function(btn){
+    btn.addEventListener("click", function(){
+      var k = btn.getAttribute("data-p");
+      var on = btn.getAttribute("aria-pressed") === "true";
+      btn.setAttribute("aria-pressed", on ? "false" : "true");
+      if (on) delete state.profiles[k]; else state.profiles[k] = true;
+      renderPlan();
+    });
+  });
+
+  Array.prototype.forEach.call(document.querySelectorAll("[data-budget]"), function(btn){
+    btn.addEventListener("click", function(){
+      Array.prototype.forEach.call(document.querySelectorAll("[data-budget]"), function(b){ b.setAttribute("aria-pressed","false"); });
+      btn.setAttribute("aria-pressed","true");
+      state.budget = btn.getAttribute("data-budget");
+      renderIndoor();
+    });
+  });
+
+  ["km","days","swap"].forEach(function(id){ $(id).addEventListener("input", renderSwap); });
+  $("askBtn").addEventListener("click", askAI);
+
+  renderIndoor(); renderSwap();
+})();
+</script>
+</body>
+</html>
