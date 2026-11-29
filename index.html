@@ -169,9 +169,15 @@
       </div>
       <div class="grow">
         <label for="model">Model</label>
-        <input id="model" type="text" value="gemini-2.0-flash">
+        <select id="model">
+          <option value="gemini-3.8-flash">gemini-3.8-flash (default)</option>
+          <option value="gemini-3.6-flash">gemini-3.6-flash</option>
+          <option value="gemini-3.5-flash-lite">gemini-3.5-flash-lite</option>
+          <option value="gemini-3.1-flash-lite">gemini-3.1-flash-lite</option>
+        </select>
       </div>
     </div>
+    <p class="src" style="margin-top:8px">No key yet? Create a free one at <strong>aistudio.google.com</strong>, tap Get API key. The key stays in this tab and is never saved.</p>
     <div style="margin-top:10px">
       <label for="q">Your question</label>
       <textarea id="q" rows="2" placeholder="Should my 4 year old go to the park after school today?"></textarea>
@@ -188,7 +194,7 @@
 <footer>
   <div class="wrap">
     <p>Air data: Open-Meteo air quality API, which reports model and station based values. Always check the source and timestamp shown above the plan.</p>
-    <p style="margin-top:8px">Built for Hack2Skill PromptWars Challenge 6, Urban Air Quality Assistant. Emission factors used in the calculator are estimates, and the formula is shown with the result.</p>
+    <p style="margin-top:8px">Built for Hack2Skill PromptWars Challenge 6, Urban Air Quality Assistant. Version 1.3, 29 November 2026. Emission factors used in the calculator are estimates, and the formula is shown with the result.</p>
   </div>
 </footer>
 
@@ -202,6 +208,11 @@
   };
 
   var $ = function(id){ return document.getElementById(id); };
+  function toNum(v){
+    if (v === null || v === undefined || v === "") return null;
+    var n = (typeof v === "number") ? v : parseFloat(v);
+    return isFinite(n) ? n : null;
+  }
   var esc = function(s){
     return String(s).replace(/[&<>"']/g, function(c){
       return {"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c];
@@ -210,7 +221,12 @@
 
   /* ---------- AQI bands (US EPA style, matching the us_aqi field) ---------- */
   function band(aqi){
-    if (aqi == null) return {key:"unknown", label:"No data", cls:"", advice:"No reading available."};
+    var a = toNum(aqi);
+    if (a == null || a < 0){
+      return {key:"unknown", label:"AQI data unavailable", cls:"",
+        advice:"No usable reading for this place right now. Try another city, or tap Retry in a minute."};
+    }
+    aqi = a;
     if (aqi <= 50)  return {key:"good",      label:"Good",              cls:"b-good",      advice:"Air is clean today."};
     if (aqi <= 100) return {key:"moderate",  label:"Moderate",          cls:"b-moderate",  advice:"Fine for most people. Sensitive groups should watch it."};
     if (aqi <= 150) return {key:"usg",       label:"Unhealthy for sensitive groups", cls:"b-usg", advice:"Children, elderly and anyone with asthma should cut outdoor effort."};
@@ -220,9 +236,25 @@
   }
 
   /* ---------- network ---------- */
+  function fetchJSON(url, ms){
+    var ctrl = new AbortController();
+    var timer = setTimeout(function(){ ctrl.abort(); }, ms || 12000);
+    return fetch(url, {signal:ctrl.signal}).then(function(r){
+      clearTimeout(timer);
+      if (r.status === 429) throw new Error("The air service is rate limiting right now. Wait a minute, then tap Retry.");
+      if (r.status >= 500) throw new Error("The air service is having trouble (" + r.status + "). Tap Retry in a moment.");
+      if (!r.ok) throw new Error("The air service returned " + r.status + ". Tap Retry in a moment.");
+      return r.json();
+    }).catch(function(e){
+      clearTimeout(timer);
+      if (e.name === "AbortError") throw new Error("The air service took too long to answer. Check your connection, then tap Retry.");
+      throw e;
+    });
+  }
+
   function geocode(name){
     var url = "https://geocoding-api.open-meteo.com/v1/search?count=1&language=en&format=json&name=" + encodeURIComponent(name);
-    return fetch(url).then(function(r){ return r.json(); }).then(function(j){
+    return fetchJSON(url).then(function(j){
       if (!j.results || !j.results.length) throw new Error("I could not find that place. Try a city name like Delhi or Ludhiana.");
       var r = j.results[0];
       return {lat:r.latitude, lon:r.longitude, place:[r.name, r.admin1, r.country].filter(Boolean).join(", ")};
@@ -233,10 +265,7 @@
     var url = "https://air-quality-api.open-meteo.com/v1/air-quality?latitude=" + lat + "&longitude=" + lon +
       "&current=us_aqi,pm2_5,pm10,carbon_monoxide,nitrogen_dioxide,sulphur_dioxide,ozone" +
       "&hourly=pm2_5,us_aqi&forecast_days=2&timezone=auto";
-    return fetch(url).then(function(r){
-      if (!r.ok) throw new Error("Air quality service returned " + r.status + ". Try again in a minute.");
-      return r.json();
-    });
+    return fetchJSON(url);
   }
 
   /* ---------- rendering ---------- */
@@ -244,7 +273,8 @@
     var c = state.aqi && state.aqi.current;
     var box = $("aqBox");
     if (!c){ box.innerHTML = "<p>No reading for this place yet.</p>"; return; }
-    var aqi = (c.us_aqi == null) ? null : Math.round(c.us_aqi);
+    var rawAqi = toNum(c.us_aqi);
+    var aqi = (rawAqi == null) ? null : Math.round(rawAqi);
     var b = band(aqi);
     var rows = [
       ["PM2.5", c.pm2_5, "ug/m3"],
@@ -253,11 +283,11 @@
       ["Ozone", c.ozone, "ug/m3"],
       ["Sulphur dioxide", c.sulphur_dioxide, "ug/m3"],
       ["Carbon monoxide", c.carbon_monoxide, "ug/m3"]
-    ].filter(function(r){ return r[1] != null; });
+    ].map(function(r){ return [r[0], toNum(r[1]), r[2]]; }).filter(function(r){ return r[1] != null; });
 
     var html = '<div class="aqi-head">' +
       '<div><div class="aqi-value">' + (aqi == null ? "n/a" : aqi) + '</div>' +
-      '<div class="src">US AQI</div></div>' +
+      '<div class="src">' + (aqi == null ? "AQI data unavailable" : "US AQI") + '</div></div>' +
       '<div><span class="badge ' + b.cls + '">' + esc(b.label) + '</span>' +
       '<p style="margin-top:8px;max-width:38ch">' + esc(b.advice) + '</p></div></div>';
 
@@ -276,18 +306,31 @@
   function cleanerWindows(){
     var h = state.hourly;
     if (!h || !h.time || !h.pm2_5) return null;
-    var pts = [];
-    for (var i=0;i<h.time.length-1;i++){
-      if (h.pm2_5[i] == null || h.pm2_5[i+1] == null) continue;
-      pts.push({t:h.time[i], v:(h.pm2_5[i]+h.pm2_5[i+1])/2, next:h.time[i+1]});
+    var now = new Date();
+    var pairs = [];
+    for (var i = 0; i < h.time.length - 1; i++){
+      var a = toNum(h.pm2_5[i]), b = toNum(h.pm2_5[i+1]);
+      if (a == null || b == null) continue;
+      var t0 = new Date(h.time[i]);
+      if (isNaN(t0.getTime())) continue;
+      if (t0.getTime() < now.getTime() - 3600000) continue;   /* upcoming only */
+      pairs.push({t0:t0, t1:new Date(h.time[i+1]), v:(a + b) / 2});
     }
-    if (pts.length < 4) return null;
-    var sorted = pts.slice().sort(function(a,b){ return a.v-b.v; });
-    var best = sorted[0], worst = sorted[sorted.length-1];
-    function hh(iso){ return iso.slice(11,16); }
+    if (pairs.length < 2) return null;
+
+    function dayLabel(d){
+      var same = d.toDateString() === now.toDateString();
+      return same ? "today" : "tomorrow";
+    }
+    function hh(d){ return String(d.getHours()).padStart(2,"0") + ":" + String(d.getMinutes()).padStart(2,"0"); }
+    function label(p){ return hh(p.t0) + " to " + hh(p.t1) + " " + dayLabel(p.t0); }
+
+    var sorted = pairs.slice().sort(function(x, y){ return x.v - y.v; });
+    var best = sorted[0], worst = sorted[sorted.length - 1];
     return {
-      best: hh(best.t) + " to " + hh(best.next), bestV: Math.round(best.v*10)/10,
-      worst: hh(worst.t) + " to " + hh(worst.next), worstV: Math.round(worst.v*10)/10
+      best: label(best), bestV: Math.round(best.v * 10) / 10,
+      worst: label(worst), worstV: Math.round(worst.v * 10) / 10,
+      basis: "PM2.5, averaged across each two-hour block"
     };
   }
 
@@ -299,12 +342,22 @@
     var win = cleanerWindows();
 
     if (win){
-      plan.push({title:"Open the windows in the " + win.best + " window",
-        why:"PM2.5 is lowest then, about " + win.bestV + " against a high of " + win.worstV + " at " + win.worst + ". Ventilating in the cleaner two hours brings in less smoke.",
-        when:"Between " + win.best, cost:"Free"});
-      plan.push({title:"Keep windows shut around " + win.worst,
+      plan.push({title:"Open the windows between " + win.best,
+        why:"On " + win.basis + ", this block averages about " + win.bestV + " against a high of " + win.worstV + " at " + win.worst + ". Ventilating in the cleaner block brings in less smoke.",
+        when:win.best, cost:"Free"});
+      plan.push({title:"Keep the windows shut from " + win.worst,
         why:"That is the dirtiest two hours in the next day. This is why morning is not automatically the cleanest time, it depends on your own readings.",
-        when:"Around " + win.worst, cost:"Free"});
+        when:win.worst, cost:"Free"});
+    }
+
+    if (k === "unknown"){
+      plan.push({title:"No reading, so no guess",
+        why:"Without a usable AQI value this page will not invent advice or assume the worst. Try another city, or tap Retry above.",
+        when:"Now", cost:"Free"});
+      plan.push({title:"Until you have a number, keep the windows shut on the road side",
+        why:"That is the safe default when the air is unknown, and it costs nothing.",
+        when:"Today", cost:"Free"});
+      return plan;
     }
 
     if (k === "good"){
@@ -354,7 +407,8 @@
   function renderPlan(){
     var box = $("planBox");
     if (state.aqi == null){ box.innerHTML = "<p>Load the air first.</p>"; return; }
-    var aqi = state.aqi.current ? Math.round(state.aqi.current.us_aqi) : null;
+    var raw = (state.aqi && state.aqi.current) ? toNum(state.aqi.current.us_aqi) : null;
+    var aqi = (raw == null) ? null : Math.round(raw);
     var b = band(aqi);
     var plan = buildPlan(aqi);
     var html = '<p style="margin-bottom:6px"><strong>' + esc(b.label) + '</strong> today. ' + esc(b.advice) + '</p><ul class="plan">';
@@ -417,7 +471,7 @@
   /* ---------- AI ---------- */
   function askAI(){
     var key = $("apiKey").value.trim();
-    var model = $("model").value.trim() || "gemini-2.0-flash";
+    var model = $("model").value.trim() || "gemini-3.8-flash";
     var q = $("q").value.trim();
     var out = $("aiOut");
     if (!q){ out.innerHTML = '<div class="err">Type a question first.</div>'; return; }
@@ -429,7 +483,8 @@
     var ctx = "Place: " + state.place + ". US AQI: " + Math.round(c.us_aqi) +
       ". PM2.5: " + c.pm2_5 + " ug/m3. PM10: " + c.pm10 + " ug/m3." +
       (win ? " Cleanest two hours: " + win.best + ". Dirtiest: " + win.worst + "." : "") +
-      " Household: " + (Object.keys(state.profiles).join(", ") || "no specific groups") + ".";
+      " Household: " + (Object.keys(state.profiles).join(", ") || "no specific groups") +
+      ". AQI band: " + band(toNum(c.us_aqi)).label + ".";
 
     if (!key){
       out.innerHTML = '<div class="err">No API key entered, so here is the plain version from the rules above: ' +
@@ -440,36 +495,67 @@
     }
 
     out.innerHTML = '<p>Thinking...</p>';
-    var prompt = "You are an air quality assistant for families in India. Use only the data given. " +
-      "Be concrete, short, and say when you are unsure. Never give medical diagnoses. " +
-      "If the question needs a doctor, say so.\n\nData: " + ctx + "\n\nQuestion: " + q;
+    var prompt = "You are an air quality assistant for families in India. Use only the data given below. " +
+      "Never invent pollutant values, AQI numbers, or health statistics. " +
+      "Be concrete and short. Never give a medical diagnosis, and if the question needs a doctor, say so plainly.\n\n" +
+      "Data: " + ctx + "\nSelected indoor budget: " + state.budget + "\n\nQuestion: " + q;
 
     fetch("https://generativelanguage.googleapis.com/v1beta/models/" + encodeURIComponent(model) +
-      ":generateContent?key=" + encodeURIComponent(key), {
+      ":generateContent", {
       method:"POST",
-      headers:{"Content-Type":"application/json"},
+      headers:{"Content-Type":"application/json", "x-goog-api-key": key},
       body:JSON.stringify({contents:[{parts:[{text:prompt}]}], generationConfig:{temperature:0.4, maxOutputTokens:400}})
     }).then(function(r){
       return r.json().then(function(j){ return {ok:r.ok, status:r.status, body:j}; });
     }).then(function(res){
       if (!res.ok){
-        var msg = (res.body && res.body.error && res.body.error.message) || ("HTTP " + res.status);
-        throw new Error(msg);
+        var apiMsg = (res.body && res.body.error && res.body.error.message) || ("HTTP " + res.status);
+        var friendly = apiMsg;
+        if (res.status === 400 || res.status === 401 || res.status === 403) friendly = "The key was rejected. Check that it is a Gemini API key and that it is pasted fully";
+        else if (res.status === 404) friendly = "That model name was not found for this key. Pick a different model in the dropdown";
+        else if (res.status === 429) friendly = "Rate limit reached for this key. Wait a minute and try again, or use a different key";
+        throw new Error(friendly + " (" + apiMsg + ")");
       }
       var text = "";
       try {
-        text = res.body.candidates[0].content.parts.map(function(p){ return p.text || ""; }).join("");
-      } catch(e){ text = ""; }
-      if (!text) throw new Error("The model returned an empty answer. Try a different model name.");
+        if (res.body.promptFeedback && res.body.promptFeedback.blockReason){
+          throw new Error("The request was blocked by the model's safety filter (" + res.body.promptFeedback.blockReason + "). Rephrase the question");
+        }
+        var cand = res.body.candidates && res.body.candidates[0];
+        if (cand && cand.content && cand.content.parts){
+          text = cand.content.parts.map(function(part){ return part.text || ""; }).join("");
+        }
+        if (!text && cand && cand.finishReason){
+          throw new Error("The model stopped without an answer (" + cand.finishReason + "). Try rephrasing");
+        }
+      } catch(e){
+        if (e && e.message) throw e;
+        text = "";
+      }
+      if (!text) throw new Error("The model returned an empty answer. Pick a different model in the dropdown");
       out.innerHTML = '<div class="ai-out">' + esc(text) + '</div>';
     }).catch(function(err){
       out.innerHTML = '<div class="err">The AI call failed: ' + esc(err.message) +
-        '. Check the key, and if the model name is rejected, change it in the model box.</div>';
+        '. If the key is new, wait a minute and retry. If it mentions the model, pick a different one in the Model dropdown.</div>';
     });
   }
 
   /* ---------- wiring ---------- */
+  function retryBox(message, lat, lon, place){
+    var box = document.createElement("div");
+    box.className = "err";
+    box.innerHTML = '<span>' + esc(message) + '</span> ';
+    var btn = document.createElement("button");
+    btn.className = "ghost";
+    btn.style.marginTop = "8px";
+    btn.textContent = "Retry";
+    btn.addEventListener("click", function(){ load(lat, lon, place); });
+    box.appendChild(btn);
+    return box;
+  }
+
   function load(lat, lon, place){
+    state.last = {lat:lat, lon:lon, place:place};
     $("locNote").textContent = "Loading live air quality for " + place + "...";
     fetchAir(lat, lon).then(function(j){
       state.lat = lat; state.lon = lon; state.place = place;
@@ -478,8 +564,10 @@
       $("locNote").textContent = "Showing " + place + ".";
       renderAir(); renderPlan(); renderSwap();
     }).catch(function(err){
-      $("locNote").textContent = "";
-      $("aqBox").innerHTML = '<div class="err">' + esc(err.message) + '</div>';
+      $("locNote").textContent = "Could not load the air data for " + place + ".";
+      var box = $("aqBox");
+      box.innerHTML = "";
+      box.appendChild(retryBox(err.message, lat, lon, place));
     });
   }
 
